@@ -22,7 +22,7 @@ A free, multi-user file and data toolkit for Telegram Serverless.
 - Output shape validation before delivery
 - Engine failures return bounded, sanitized error text
 
-The coordinator currently runs a job within one Serverless invocation. It is **not** a durable queue and does not claim cross-invocation concurrency control, retries or cancellation. Those require a storage-backed metadata design and verified Serverless SDK primitives. File bytes must remain transient and must never be written to SQLite or logs.
+The coordinator runs a job within one invocation. Durable job metadata, conditional claims, lease recovery and a disabled recovery schedule are now implemented. The claimed-job worker runner is dependency-injected and unit-tested, but is not registered as a live task until a production engine and hosted SQLite/task integration verification exist. File bytes remain transient and must never be written to SQLite or logs.
 
 ## Development
 Requires Node.js 20+ and npm.
