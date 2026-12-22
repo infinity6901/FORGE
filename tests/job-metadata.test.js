@@ -40,3 +40,9 @@ test('durable metadata validator bounds untrusted fields', () => {
   assert.equal(row.maxAttempts, 5);
   assert.throws(() => validateJobMetadata({ ...valid, paramsJson: 'x'.repeat(16385) }), /parameters/);
 });
+
+test('job error sanitizer strips control characters and bounds output', async () => {
+  const { sanitizeJobError } = await import('../tgcloud/lib/processing/job-metadata.js');
+  assert.equal(sanitizeJobError(new Error('line1\nline2\u0000tail')), 'line1 line2 tail');
+  assert.equal(sanitizeJobError('x'.repeat(250)).length, 180);
+});

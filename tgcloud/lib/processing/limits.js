@@ -16,7 +16,11 @@ export function assertBytePayload(value, label = 'Payload', maximum = PROCESSING
 
 export function sanitizeFilename(value, fallback = 'forge-output.bin') {
   if (typeof value !== 'string') return fallback;
-  const cleaned = value.normalize('NFKC').replace(/[\\/\\\\\r\n\u0000-\u001f\u007f]/g, '_').trim();
+  const cleaned = value.normalize('NFKC')
+    .replaceAll('/', '_')
+    .replaceAll('\\', '_')
+    .replace(/[\x00-\x1F\x7F]/g, '_')
+    .trim();
   return (cleaned || fallback).slice(0, PROCESSING_LIMITS.maxFilenameLength);
 }
 

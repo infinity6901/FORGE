@@ -15,7 +15,7 @@ export function staleLeaseDisposition(job, now = Date.now(), options = {}) {
     job.leaseToken.length > 200;
 
   if (malformedLease) {
-    if (!options.allowMalformedLease) return null;
+    if (!options?.allowMalformedLease) return null;
     return Object.freeze({
       state: 'FAILED',
       nextAttemptAt: null,

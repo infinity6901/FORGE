@@ -1,7 +1,7 @@
 import { db } from 'sdk';
 import { and, eq, gt, isNull, lt, lte, or, sql } from 'sdk/db';
 import { jobs } from '../../schema.js';
-import { validateJobMetadata } from './job-metadata.js';
+import { sanitizeJobError, validateJobMetadata } from './job-metadata.js';
 import { staleLeaseDisposition, validateLeaseToken } from './worker-lifecycle.js';
 export { validateJobMetadata } from './job-metadata.js';
 
@@ -16,10 +16,7 @@ const TRANSITIONS = Object.freeze({
   EXPIRED: new Set(), CANCELLED: new Set(),
 });
 
-function cleanError(error) {
-  return String(error?.message || error || 'Processing failed')
-    .replace(/[\\r\\n\\u0000-\\u001f]/g, ' ').slice(0, 180);
-}
+const cleanError = sanitizeJobError;
 
 export async function insertJobMetadata(input) {
   const row = validateJobMetadata(input);
