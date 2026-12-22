@@ -25,7 +25,7 @@ test('converts JSON object arrays to escaped CSV', () => {
     'people.json',
   );
   assert.equal(result.filename, 'people.csv');
-  assert.equal(decode(result.bytes), 'name,note\r\n"Ada","hello, ""world"""\r\n"Lin",plain');
+  assert.equal(decode(result.bytes), 'name,note\r\nAda,"hello, ""world"""\r\nLin,plain');
 });
 
 test('rejects malformed CSV, duplicate headers and inconsistent row widths', () => {
