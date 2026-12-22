@@ -1,4 +1,5 @@
-import { api } from 'sdk';
+import { api, InputFile } from 'sdk';
+import { transformJsonFile } from '../lib/file-operations.js';
 import { inspectBytes, formatBytes } from '../lib/inspect-file.js';
 import { executeOperation } from '../lib/operation-registry.js';
 
@@ -7,6 +8,7 @@ const COMMANDS = Object.freeze({
   json: 'json.pretty', jsonmin: 'json.minify', b64encode: 'base64.encode',
   b64decode: 'base64.decode', urlencode: 'url.encode', urldecode: 'url.decode',
   sha256: 'sha256', csv: 'csv.summary',
+  jsonprettyfile: 'json.file.pretty', jsonminfile: 'json.file.minify',
 });
 
 function getIncomingFile(message) {
@@ -30,7 +32,7 @@ function parseCommand(value) {
 }
 
 async function sendHelp(chatId) {
-  await api.sendMessage({ chat_id: chatId, text: '🔨 FORGE | Phase 1\n\nFile inspection: send any supported file.\n\nText/data commands:\n/json {"key":1}  Pretty JSON\n/jsonmin {"key":1}  Minify JSON\n/b64encode text  Encode Base64\n/b64decode BASE64  Decode Base64 UTF-8\n/urlencode text  URL encode\n/urldecode text  URL decode\n/sha256 text  SHA-256\n/csv  Paste CSV after the command for a row/column summary\n\nText commands accept inline input. Keep input under 1 MiB. File transformation engines are still being validated.' });
+  await api.sendMessage({ chat_id: chatId, text: '🔨 FORGE | Phase 1\n\nFile inspection: send any supported file.\n\nText/data commands:\n/json {"key":1}  Pretty JSON\n/jsonmin {"key":1}  Minify JSON\n/b64encode text  Encode Base64\n/b64decode BASE64  Decode Base64 UTF-8\n/urlencode text  URL encode\n/urldecode text  URL decode\n/sha256 text  SHA-256\n/csv  Paste CSV after the command for a row/column summary\n\nText commands accept inline input. Keep input under 1 MiB. JSON file commands: attach a .json file with caption /jsonprettyfile or /jsonminfile. JSON files are limited to 1 MiB.' });
 }
 
 async function handleTextCommand(chatId, command) {
@@ -47,7 +49,7 @@ async function handleTextCommand(chatId, command) {
   }
 }
 
-async function handleFile(chatId, incoming) {
+async function handleFile(chatId, incoming, fileOperation = null) {
   if (incoming.file_size != null && incoming.file_size > MAX_DOWNLOAD_BYTES) {
     await api.sendMessage({ chat_id: chatId, text: 'This file exceeds the current Phase 0 download ceiling of 20 MiB. No download was attempted.' });
     return;
@@ -57,6 +59,15 @@ async function handleFile(chatId, incoming) {
     const bytes = await api.getFileContent(incoming.file_id);
     if (!(bytes instanceof Uint8Array) || bytes.byteLength > MAX_DOWNLOAD_BYTES) {
       throw new Error('Downloaded file is not a supported byte payload or exceeds the safety ceiling');
+    }
+    if (fileOperation) {
+      const transformed = transformJsonFile(bytes, fileOperation, incoming.file_name || 'upload.json');
+      await api.sendDocument({
+        chat_id: chatId,
+        document: new InputFile(transformed.bytes, transformed.filename, { type: transformed.mimeType }),
+        caption: fileOperation === 'json.file.pretty' ? '✅ JSON formatted.' : '✅ JSON minified.',
+      });
+      return;
     }
     const report = await inspectBytes(bytes, incoming.file_name || '');
     const safeName = (incoming.file_name || 'Unnamed file').replace(/[\x00-\x1F]/g, '').slice(0, 160);
@@ -82,8 +93,15 @@ export default async function onMessage(message) {
   const text = (message.text || message.caption || '').trim();
   if (text === '/start' || text === '/help') return sendHelp(chatId);
   const command = parseCommand(text);
-  if (command) return handleTextCommand(chatId, command);
   const incoming = getIncomingFile(message);
+  if (command && command.id.startsWith('json.file.')) {
+    if (!incoming) {
+      await api.sendMessage({ chat_id: chatId, text: 'Attach a JSON file and put the command in its caption.' });
+      return;
+    }
+    return handleFile(chatId, incoming, command.id);
+  }
+  if (command) return handleTextCommand(chatId, command);
   if (incoming) return handleFile(chatId, incoming);
   if (text) await api.sendMessage({ chat_id: chatId, text: 'Send a file to inspect it, or use /help for text/data commands.' });
 }
