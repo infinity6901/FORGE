@@ -2,7 +2,6 @@ import { db } from 'sdk';
 import { and, eq, gt, isNull, lt, lte, or, sql } from 'sdk/db';
 import { jobs } from '../../schema.js';
 import { validateJobMetadata } from './job-metadata.js';
-import { staleLeaseDisposition, validateLeaseToken } from './worker-lifecycle.js';
 export { validateJobMetadata } from './job-metadata.js';
 
 const TERMINAL = new Set(['COMPLETED', 'FAILED', 'REJECTED', 'EXPIRED', 'CANCELLED']);
@@ -100,51 +99,4 @@ export async function expireDueJobs(now = Date.now(), limit = 100) {
     expired += result.rowsAffected === 1 ? 1 : 0;
   }
   return expired;
-}
-
-
-// Worker-only state changes are guarded by the unguessable lease token as well
-// as the expected state. User-owned transitions must not be used by workers.
-export async function transitionClaimedJob(jobId, leaseToken, nextState, patch = {}) {
-  validateLeaseToken(leaseToken);
-  if (!['COMPLETED', 'FAILED', 'REJECTED'].includes(nextState)) {
-    throw new Error('Invalid claimed-job transition');
-  }
-  const values = { state: nextState, updatedAt: Date.now(), leaseToken: null, leaseExpiresAt: null };
-  if (patch.lastError !== undefined) values.lastError = cleanError(patch.lastError);
-  const result = await db.update(jobs).set(values)
-    .where(and(eq(jobs.id, jobId), eq(jobs.state, 'PROCESSING'), eq(jobs.leaseToken, leaseToken)))
-    .run();
-  return result.rowsAffected === 1;
-}
-
-// Recover expired PROCESSING leases. Each row update rechecks the exact lease
-// token and expiry so a late recovery scan cannot overwrite a renewed claim.
-export async function recoverStaleLeases(now = Date.now(), limit = 100) {
-  if (!Number.isSafeInteger(now) || !Number.isSafeInteger(limit) || limit < 1) {
-    throw new Error('Invalid lease recovery bounds');
-  }
-  const stale = await db.select().from(jobs)
-    .where(and(eq(jobs.state, 'PROCESSING'), lt(jobs.leaseExpiresAt, now + 1)))
-    .limit(Math.min(500, limit)).all();
-  let recovered = 0;
-  for (const job of stale) {
-    const disposition = staleLeaseDisposition(job, now);
-    if (!disposition || !job.leaseToken) continue;
-    const result = await db.update(jobs).set({
-      state: disposition.state,
-      nextAttemptAt: disposition.nextAttemptAt,
-      lastError: disposition.lastError,
-      leaseToken: null,
-      leaseExpiresAt: null,
-      updatedAt: now,
-    }).where(and(
-      eq(jobs.id, job.id),
-      eq(jobs.state, 'PROCESSING'),
-      eq(jobs.leaseToken, job.leaseToken),
-      lt(jobs.leaseExpiresAt, now + 1),
-    )).run();
-    recovered += result.rowsAffected === 1 ? 1 : 0;
-  }
-  return recovered;
 }
