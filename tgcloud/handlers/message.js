@@ -77,7 +77,11 @@ async function handleFile(chatId, incoming, fileOperation = null) {
       throw new Error('Downloaded file is not a supported byte payload or exceeds the safety ceiling');
     }
     if (fileOperation) {
-      const transformed = fileOperation.startsWith('jsonl.file.')\n        ? transformJsonlFile(bytes, fileOperation, incoming.file_name || 'upload.jsonl')\n        : fileOperation.startsWith('json.file.')\n          ? transformJsonFile(bytes, fileOperation, incoming.file_name || 'upload.json')\n          : transformTabularFile(bytes, fileOperation, incoming.file_name || 'upload');
+      const transformed = fileOperation.startsWith('jsonl.file.')
+        ? transformJsonlFile(bytes, fileOperation, incoming.file_name || 'upload.jsonl')
+        : fileOperation.startsWith('json.file.')
+          ? transformJsonFile(bytes, fileOperation, incoming.file_name || 'upload.json')
+          : transformTabularFile(bytes, fileOperation, incoming.file_name || 'upload');
       await api.sendDocument({
         chat_id: chatId,
         document: new InputFile(transformed.bytes, transformed.filename, { type: transformed.mimeType }),
