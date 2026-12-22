@@ -1,0 +1,48 @@
+name: Deploy Telegram Serverless
+on:
+  workflow_dispatch:
+    inputs:
+      apply_migrations:
+        description: Apply pending database migrations after code deployment. Leave disabled unless reviewed.
+        required: true
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - 'tgcloud/**'
+      - 'tgcloud.jsonc'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/deploy.yml'
+permissions:
+  contents: read
+concurrency:
+  group: forge-serverless-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    name: Verify and deploy
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npm run verify
+      - name: Require Telegram Serverless credential
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}
+        run: |
+          if [ -z "$TGCLOUD_TOKEN" ]; then echo 'Missing Actions secret TGCLOUD_TOKEN.' >&2; exit 1; fi
+      - name: Deploy modules
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}
+        run: npx tgcloud push
+      - name: Apply database migrations only when explicitly requested
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_migrations == true }}
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}
+        run: npx tgcloud migrate
