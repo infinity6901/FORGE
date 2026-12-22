@@ -1,6 +1,6 @@
 export function sanitizeJobError(error) {
   return String(error?.message || error || 'Processing failed')
-    .replace(/[\\x00-\\x1F]/g, ' ').slice(0, 180);
+    .replace(/[\x00-\x1F]/g, ' ').slice(0, 180);
 }
 
 export function validateJobMetadata(input) {
