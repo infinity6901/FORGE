@@ -17,6 +17,6 @@
     "migrate": "tgcloud migrate"
   },
   "devDependencies": {
-    "@tgcloud/cli": "^0.3.0"
+    "@tgcloud/cli": "0.3.0"
   }
 }
