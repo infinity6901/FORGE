@@ -45,6 +45,12 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
+      - name: Report dependency resolution
+        run: |
+          echo "Registry: $(npm config get registry)"
+          npm ls @tgcloud/cli --depth=0
+          node -p "'Installed @tgcloud/cli: ' + require('./node_modules/@tgcloud/cli/package.json').version"
+
       - name: Run project validation and tests
         run: npm run verify
 
