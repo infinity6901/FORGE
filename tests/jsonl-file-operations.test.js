@@ -31,5 +31,5 @@ test('enforces UTF-8, input and output limits and safe filenames', () => {
   assert.throws(() => transformJsonlFile(new Uint8Array(1024 * 1024 + 1), 'jsonl.file.tojson'), /1 MiB/);
   const result = transformJsonlFile(encode('[]'), 'json.file.tojsonl', '../unsafe.json');
   assert.equal(result.filename, 'unsafe.jsonl');
-  assert.throws(() => transformJsonlFile(encode('[]'), 'jsonl.file.tojson'), /JSONL/);
+  assert.throws(() => transformJsonlFile(encode('[]'), 'json.file.pretty'), /JSONL/);
 });
