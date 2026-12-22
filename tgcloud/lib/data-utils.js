@@ -1,43 +1,52 @@
 const encoder = new TextEncoder();
 
-function appendCsvField(row, field) {
-  row.push(field);
+function readQuotedField(input, start) {
+  let field = '';
+  let index = start + 1;
+  while (index < input.length) {
+    const character = input[index];
+    if (character !== '"') {
+      field += character;
+      index++;
+      continue;
+    }
+    if (input[index + 1] === '"') {
+      field += '"';
+      index += 2;
+      continue;
+    }
+    return { field, nextIndex: index + 1 };
+  }
+  throw new Error('CSV contains an unterminated quoted field');
+}
+
+function readPlainField(input, start) {
+  let index = start;
+  while (index < input.length && input[index] !== ',' && input[index] !== '\n') index++;
+  const field = input.slice(start, index).replace(/\r$/, '');
+  return { field, nextIndex: index };
 }
 
 function parseCsv(input) {
   const rows = [];
   let row = [];
-  let field = '';
-  let quoted = false;
-  for (let index = 0; index < input.length; index++) {
-    const character = input[index];
-    if (quoted) {
-      if (character === '"' && input[index + 1] === '"') {
-        field += '"';
-        index++;
-      } else if (character === '"') {
-        quoted = false;
-      } else {
-        field += character;
-      }
+  let index = 0;
+  while (index < input.length) {
+    const parsed = input[index] === '"' && row.length >= 0
+      ? readQuotedField(input, index)
+      : readPlainField(input, index);
+    row.push(parsed.field);
+    index = parsed.nextIndex;
+    if (input[index] === ',') {
+      index++;
+      if (index === input.length) row.push('');
       continue;
     }
-    if (character === '"' && field.length === 0) quoted = true;
-    else if (character === ',') {
-      appendCsvField(row, field);
-      field = '';
-    } else if (character === '\n') {
-      appendCsvField(row, field.replace(/\r$/, ''));
-      rows.push(row);
-      row = [];
-      field = '';
-    } else field += character;
-  }
-  if (quoted) throw new Error('CSV contains an unterminated quoted field');
-  if (field.length || row.length) {
-    appendCsvField(row, field.replace(/\r$/, ''));
     rows.push(row);
+    row = [];
+    if (input[index] === '\n') index++;
   }
+  if (row.length) rows.push(row);
   return rows;
 }
 
