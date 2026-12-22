@@ -66,20 +66,20 @@ jobs:
       - name: Sync current Telegram Serverless revision
         env:
           TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}
-        run: npx tgcloud fetch
+        run: ./node_modules/.bin/tgcloud fetch
 
       - name: Deploy modules
         env:
           TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}
-        run: npx tgcloud push
+        run: ./node_modules/.bin/tgcloud push
 
       - name: Verify deployed project status
         env:
           TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}
-        run: npx tgcloud status
+        run: ./node_modules/.bin/tgcloud status
 
       - name: Apply database migrations only when explicitly requested
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_migrations == true }}
         env:
           TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}
-        run: npx tgcloud migrate
+        run: ./node_modules/.bin/tgcloud migrate
