@@ -34,7 +34,7 @@ export function transformJsonFile(bytes, operationId, filename = 'upload.json') 
 
   return Object.freeze({
     bytes: outputBytes,
-    filename: (baseName + suffix).slice(0, 160),
+    filename: baseName.slice(0, 160 - suffix.length) + suffix,
     mimeType: 'application/json',
   });
 }
