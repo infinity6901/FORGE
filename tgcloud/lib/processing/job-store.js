@@ -16,10 +16,7 @@ const TRANSITIONS = Object.freeze({
   EXPIRED: new Set(), CANCELLED: new Set(),
 });
 
-function cleanError(error) {
-  return String(error?.message || error || 'Processing failed')
-    .replace(/[\\r\\n\\u0000-\\u001f]/g, ' ').slice(0, 180);
-}
+const cleanError = sanitizeJobError;
 
 export async function insertJobMetadata(input) {
   const row = validateJobMetadata(input);
