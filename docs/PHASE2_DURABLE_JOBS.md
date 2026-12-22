@@ -47,3 +47,26 @@ task enqueue failure behavior against the hosted Serverless SQLite adapter.
 - No worker registration or job scheduling.
 - No file transformation engine.
 - No claim of exactly-once processing or Telegram delivery.
+
+## Phase 2.4: scheduled recovery orchestration
+
+The `forgeRecoverJobs` task is registered in `tgcloud/tasks/` and scheduled
+every five minutes in UTC, but is deployed disabled until the jobs
+schema migration has been explicitly applied. Once enabled, each run:
+1. expires up to 100 due non-processing jobs;
+2. recovers up to 100 stale or malformed processing leases;
+3. relies on conditional database updates so overlapping/manual invocations
+   cannot overwrite a newer state or lease.
+
+The sweep is bounded to 500 records per operation even if invoked with a larger
+input. It stores no file bytes and logs only aggregate counts. The cron tick is
+a recovery safety net, not a job processor: no file engine is registered and
+no queued job is claimed for processing in this phase. A scheduled tick can be
+skipped while its previous run is still active; the next tick retries the
+database sweep. Recovery is therefore eventual/best-effort, not real-time.
+
+The schedule is deployed with a full `tgcloud push`. It is intentionally
+configured with `enabled: false` because the jobs table still requires its
+explicit database migration. After the migration is applied and verified, set
+the schedule to enabled and deploy the config. This phase does not run that
+migration.
