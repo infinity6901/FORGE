@@ -29,7 +29,7 @@ export function transformJsonFile(bytes, operationId, filename = 'upload.json') 
     ? JSON.stringify(parsed, null, 2)
     : JSON.stringify(parsed);
   const outputBytes = new TextEncoder().encode(outputText);
-  const baseName = sanitizeFilename(filename).replace(/\\.(?:json|txt)$/i, '') || 'upload';
+  const baseName = sanitizeFilename(filename).replace(/\.(?:json|txt)$/i, '') || 'upload';
   const suffix = JSON_FILE_OPERATIONS[operationId].suffix;
 
   return Object.freeze({
