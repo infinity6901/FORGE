@@ -4,7 +4,7 @@ import { validateEngine } from './engine-contract.js';
 
 function safeReason(error) {
   const message = String(error?.message || 'Processing failed');
-  return message.replace(/[\r\n\u0000-\u001f]/g, ' ').slice(0, 180);
+  return message.replace(/[\x00-\x1F]/g, ' ').slice(0, 180);
 }
 
 /**
@@ -41,7 +41,7 @@ export async function runProcessingJob({
     const startedAt = now();
     const output = await engine.process({
       operationId,
-      params: validation.params ?? params,
+      params: validation?.params ?? params,
       inspection,
       inputBytes,
     });
