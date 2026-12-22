@@ -1,0 +1,22 @@
+{
+  "name": "forge-serverless",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "FORGE: a free Telegram Serverless file and data toolkit",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "check": "node scripts/check-project.js",
+    "verify": "npm run check && npm test",
+    "tg:status": "tgcloud status",
+    "tg:diff": "tgcloud diff",
+    "deploy": "tgcloud push",
+    "migrate": "tgcloud migrate"
+  },
+  "devDependencies": {
+    "@tgcloud/cli": "^0.3.0"
+  }
+}
