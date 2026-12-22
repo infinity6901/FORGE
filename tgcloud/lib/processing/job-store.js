@@ -1,7 +1,7 @@
 import { db } from 'sdk';
 import { and, eq, gt, isNull, lt, lte, or, sql } from 'sdk/db';
 import { jobs } from '../../schema.js';
-import { validateJobMetadata } from './job-metadata.js';
+import { sanitizeJobError, validateJobMetadata } from './job-metadata.js';
 import { staleLeaseDisposition, validateLeaseToken } from './worker-lifecycle.js';
 export { validateJobMetadata } from './job-metadata.js';
 
