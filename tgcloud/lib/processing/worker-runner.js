@@ -1,4 +1,4 @@
-import { assertBytePayload, PROCESSING_LIMITS } from './limits.js';
+import { assertBytePayload, PROCESSING_LIMITS, sanitizeFilename } from './limits.js';
 import { validateEngine } from './engine-contract.js';
 import { validateLeaseToken } from './worker-lifecycle.js';
 
@@ -52,9 +52,13 @@ export async function runClaimedJob({
     if (typeof output.filename !== 'string' || !output.filename.trim()) {
       throw new TypeError('Worker output filename is invalid');
     }
+    const safeOutput = Object.freeze({
+      ...output,
+      filename: sanitizeFilename(output.filename),
+    });
 
     deliveryStarted = true;
-    await deliver({ job, output });
+    await deliver({ job, output: safeOutput });
     const finalized = await complete(job.id, leaseToken);
     return Object.freeze({ state: finalized ? 'COMPLETED' : 'LEASE_LOST', delivered: true });
   } catch (error) {
