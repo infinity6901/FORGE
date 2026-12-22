@@ -20,7 +20,7 @@ export function transformJsonFile(bytes, operationId, filename = 'upload.json') 
   }
   const outputText = operationId === 'json.file.pretty' ? JSON.stringify(parsed, null, 2) : JSON.stringify(parsed);
   const outputBytes = new TextEncoder().encode(outputText);
-  const baseName = sanitizeFilename(filename).replace(/\.(?:json|txt)$/i, '').replace(/^\.+/, '') || 'upload';
+  const baseName = sanitizeFilename(filename).replace(/\.(?:json|txt)$/i, '').replace(/^[_\.]+/, '') || 'upload';
   const suffix = JSON_FILE_OPERATIONS[operationId].suffix;
   return Object.freeze({
     bytes: outputBytes,
@@ -69,7 +69,9 @@ function parseCsvDocument(source) {
 function csvCell(value) {
   if (value == null) return '';
   const text = typeof value === 'object' ? JSON.stringify(value) : String(value);
-  return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+  return typeof value === 'string' || /[",\r\n]/.test(text)
+    ? '"' + text.replace(/"/g, '""') + '"'
+    : text;
 }
 
 export function transformTabularFile(bytes, operationId, filename = 'upload') {
