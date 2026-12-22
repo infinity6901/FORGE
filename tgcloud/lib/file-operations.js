@@ -10,28 +10,18 @@ export const JSON_FILE_OPERATIONS = Object.freeze({
 export function transformJsonFile(bytes, operationId, filename = 'upload.json') {
   if (!(bytes instanceof Uint8Array)) throw new TypeError('Input must be a byte array');
   if (bytes.byteLength === 0) throw new TypeError('JSON file is empty');
-  if (bytes.byteLength > MAX_JSON_FILE_BYTES) {
-    throw new RangeError('JSON file operations are limited to 1 MiB');
-  }
-  if (!Object.hasOwn(JSON_FILE_OPERATIONS, operationId)) {
-    throw new TypeError('Unsupported JSON file operation');
-  }
-
+  if (bytes.byteLength > MAX_JSON_FILE_BYTES) throw new RangeError('JSON file operations are limited to 1 MiB');
+  if (!Object.hasOwn(JSON_FILE_OPERATIONS, operationId)) throw new TypeError('Unsupported JSON file operation');
   let parsed;
   try {
-    const source = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-    parsed = JSON.parse(source);
+    parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   } catch {
     throw new TypeError('File is not valid UTF-8 JSON');
   }
-
-  const outputText = operationId === 'json.file.pretty'
-    ? JSON.stringify(parsed, null, 2)
-    : JSON.stringify(parsed);
+  const outputText = operationId === 'json.file.pretty' ? JSON.stringify(parsed, null, 2) : JSON.stringify(parsed);
   const outputBytes = new TextEncoder().encode(outputText);
-  const baseName = sanitizeFilename(filename).replace(/\.(?:json|txt)$/i, '') || 'upload';
+  const baseName = sanitizeFilename(filename).replace(/\.(?:json|txt)$/i, '').replace(/^\.+/, '') || 'upload';
   const suffix = JSON_FILE_OPERATIONS[operationId].suffix;
-
   return Object.freeze({
     bytes: outputBytes,
     filename: baseName.slice(0, 160 - suffix.length) + suffix,
@@ -59,15 +49,16 @@ function parseCsvDocument(source) {
       } else field += char;
       continue;
     }
-    if (closedQuote && char !== ',' && char !== '\\n' && char !== '\\r') {
+    if (closedQuote && char !== ',' && char !== '\n' && char !== '\r') {
       throw new TypeError('CSV has characters after a closing quote');
     }
     if (char === '"' && field.length === 0 && !closedQuote) { quoted = true; continue; }
     if (char === ',') { row.push(field); field = ''; closedQuote = false; continue; }
-    if (char === '\\n' || char === '\\r') {
-      if (char === '\\r' && source[index + 1] === '\\n') index++;
+    if (char === '\n' || char === '\r') {
+      if (char === '\r' && source[index + 1] === '\n') index++;
       row.push(field); rows.push(row); row = []; field = ''; closedQuote = false; continue;
     }
+    if (closedQuote) throw new TypeError('CSV has characters after a closing quote');
     field += char;
   }
   if (quoted) throw new TypeError('CSV contains an unterminated quoted field');
@@ -78,7 +69,7 @@ function parseCsvDocument(source) {
 function csvCell(value) {
   if (value == null) return '';
   const text = typeof value === 'object' ? JSON.stringify(value) : String(value);
-  return /[",\\r\\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+  return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
 }
 
 export function transformTabularFile(bytes, operationId, filename = 'upload') {
@@ -86,7 +77,6 @@ export function transformTabularFile(bytes, operationId, filename = 'upload') {
   if (bytes.byteLength === 0) throw new TypeError('Input file is empty');
   if (bytes.byteLength > MAX_JSON_FILE_BYTES) throw new RangeError('Tabular file operations are limited to 1 MiB');
   if (!Object.hasOwn(TABULAR_FILE_OPERATIONS, operationId)) throw new TypeError('Unsupported tabular operation');
-
   let source;
   try { source = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
   catch { throw new TypeError('File is not valid UTF-8 text'); }
@@ -110,13 +100,14 @@ export function transformTabularFile(bytes, operationId, filename = 'upload') {
     }
     const headers = [...new Set(records.flatMap(record => Object.keys(record)))];
     if (!headers.length) throw new TypeError('JSON objects must contain at least one field');
-    output = [headers.map(csvCell).join(','), ...records.map(record => headers.map(header => csvCell(record[header])).join(','))].join('\\r\\n');
+    output = [headers.map(csvCell).join(','), ...records.map(record => headers.map(header => csvCell(record[header])).join(','))].join('\r\n');
   }
-
   const suffix = TABULAR_FILE_OPERATIONS[operationId].suffix;
-  const baseName = sanitizeFilename(filename).replace(/\\.(?:csv|json|txt)$/i, '') || 'upload';
+  const baseName = sanitizeFilename(filename).replace(/\.(?:csv|json|txt)$/i, '').replace(/^\.+/, '') || 'upload';
+  const outputBytes = new TextEncoder().encode(output);
+  if (outputBytes.byteLength > MAX_JSON_FILE_BYTES) throw new RangeError('Converted output exceeds the 1 MiB limit');
   return Object.freeze({
-    bytes: new TextEncoder().encode(output),
+    bytes: outputBytes,
     filename: baseName.slice(0, 160 - suffix.length) + suffix,
     mimeType: TABULAR_FILE_OPERATIONS[operationId].mimeType,
   });
