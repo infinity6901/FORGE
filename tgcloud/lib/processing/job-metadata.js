@@ -1,3 +1,8 @@
+export function sanitizeJobError(error) {
+  return String(error?.message || error || 'Processing failed')
+    .replace(/[\\x00-\\x1F]/g, ' ').slice(0, 180);
+}
+
 export function validateJobMetadata(input) {
   if (!input || typeof input !== 'object') throw new Error('Job metadata is required');
   for (const key of ['id', 'userId', 'sourceFileId', 'sourceFileName', 'operationId', 'idempotencyKey']) {
