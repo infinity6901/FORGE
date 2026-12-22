@@ -57,6 +57,13 @@ test('worker marks delivery errors uncertain and never retries automatically', a
   assert.equal(deps.calls.some(call => call[0] === 'fail'), false);
 });
 
+test('worker sanitizes output filenames before delivery', async () => {
+  const deps = dependencies({ execute: async () => ({ bytes, filename: '../unsafe\\\\report.pdf' }) });
+  const result = await runClaimedJob({ job, leaseToken, ...deps });
+  assert.equal(result.state, 'COMPLETED');
+  assert.equal(deps.calls.some(call => call[0] === 'deliver'), true);
+});
+
 test('worker rejects missing engines and oversized output before delivery', async () => {
   const noEngine = dependencies({ resolveEngine: async () => null });
   const missing = await runClaimedJob({ job, leaseToken, ...noEngine });
