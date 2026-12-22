@@ -2,6 +2,7 @@ import { db } from 'sdk';
 import { and, eq, gt, isNull, lt, lte, or, sql } from 'sdk/db';
 import { jobs } from '../../schema.js';
 import { validateJobMetadata } from './job-metadata.js';
+import { staleLeaseDisposition, validateLeaseToken } from './worker-lifecycle.js';
 export { validateJobMetadata } from './job-metadata.js';
 
 const TERMINAL = new Set(['COMPLETED', 'FAILED', 'REJECTED', 'EXPIRED', 'CANCELLED']);
@@ -17,11 +18,9 @@ const TRANSITIONS = Object.freeze({
 
 function cleanError(error) {
   return String(error?.message || error || 'Processing failed')
-    .replace(/[\\r\\n\\u0000-\\u001f]/g, ' ').slice(0, 180);
+    .replace(/[\r\n\u0000-\u001f]/g, ' ').slice(0, 180);
 }
 
-// INSERT OR IGNORE plus the unique (user_id, idempotency_key) index makes
-// duplicate submissions harmless without a read-then-write race.
 export async function insertJobMetadata(input) {
   const row = validateJobMetadata(input);
   const result = await db.run(
@@ -41,17 +40,15 @@ export async function getJobForOwner(jobId, userId) {
     .get();
 }
 
-// A claim is allowed only while the job is unexpired, due for retry and below
-// its attempt ceiling. The conditional UPDATE is the atomic claim primitive:
-// competing workers cannot both move the same QUEUED row to PROCESSING.
 export async function claimQueuedJob(jobId, leaseToken, now = Date.now(), leaseMs = 30000) {
-  if (!jobId || !leaseToken || !Number.isSafeInteger(now) || !Number.isSafeInteger(leaseMs) || leaseMs < 1000) {
+  if (!jobId || !Number.isSafeInteger(now) || !Number.isSafeInteger(leaseMs) || leaseMs < 1000) {
     throw new Error('Invalid job claim');
   }
+  validateLeaseToken(leaseToken);
   const result = await db.update(jobs).set({
     state: 'PROCESSING', leaseToken,
     leaseExpiresAt: now + leaseMs, updatedAt: now,
-    attempts: sql`${jobs.attempts} + 1`,
+    attempts: sql\`\${jobs.attempts} + 1\`,
     nextAttemptAt: null,
   }).where(and(
     eq(jobs.id, jobId),
@@ -101,11 +98,11 @@ export async function expireDueJobs(now = Date.now(), limit = 100) {
   return expired;
 }
 
-
-// Worker-only completion path. The lease token is the authority: an older
-// worker whose lease was replaced cannot overwrite the newer worker's result.
+// Worker-only completion is guarded by the unguessable lease token. A stale
+// worker cannot finalize a job after its lease has been replaced.
 export async function transitionClaimedJob(jobId, leaseToken, nextState, patch = {}, now = Date.now()) {
-  if (!jobId || !leaseToken || !['COMPLETED', 'FAILED', 'REJECTED'].includes(nextState) ||
+  validateLeaseToken(leaseToken);
+  if (!jobId || !['COMPLETED', 'FAILED', 'REJECTED'].includes(nextState) ||
       !Number.isSafeInteger(now)) {
     throw new Error('Invalid claimed job transition');
   }
@@ -124,9 +121,8 @@ export async function transitionClaimedJob(jobId, leaseToken, nextState, patch =
   return result.rowsAffected === 1;
 }
 
-// Requeue or terminate jobs whose worker lease elapsed. Each row update is
-// conditional on the observed lease token and expiry, so a renewed/reclaimed
-// lease cannot be overwritten by a stale recovery scan.
+// Requeue or terminate jobs whose worker lease elapsed. Every update rechecks
+// the observed lease token and expiry to avoid overwriting a newer claim.
 export async function recoverExpiredLeases(now = Date.now(), limit = 100) {
   if (!Number.isSafeInteger(now) || !Number.isSafeInteger(limit) || limit < 1) {
     throw new Error('Invalid lease recovery bounds');
@@ -134,6 +130,7 @@ export async function recoverExpiredLeases(now = Date.now(), limit = 100) {
   const due = await db.select({
     id: jobs.id, leaseToken: jobs.leaseToken, leaseExpiresAt: jobs.leaseExpiresAt,
     expiresAt: jobs.expiresAt, attempts: jobs.attempts, maxAttempts: jobs.maxAttempts,
+    state: jobs.state,
   }).from(jobs).where(and(
     eq(jobs.state, 'PROCESSING'),
     lt(jobs.leaseExpiresAt, now + 1),
@@ -141,15 +138,14 @@ export async function recoverExpiredLeases(now = Date.now(), limit = 100) {
 
   let recovered = 0;
   for (const job of due) {
-    const expired = job.expiresAt <= now;
-    const exhausted = job.attempts >= job.maxAttempts;
-    const nextState = expired ? 'EXPIRED' : exhausted ? 'FAILED' : 'QUEUED';
-    const delay = Math.min(300000, 2000 * (2 ** Math.min(Math.max(0, job.attempts - 1), 20)));
+    if (!job.leaseToken) continue;
+    const disposition = staleLeaseDisposition(job, now);
+    if (!disposition) continue;
     const result = await db.update(jobs).set({
-      state: nextState,
-      nextAttemptAt: nextState === 'QUEUED' ? now + delay : null,
+      state: disposition.state,
+      nextAttemptAt: disposition.nextAttemptAt,
       leaseToken: null, leaseExpiresAt: null,
-      lastError: nextState === 'FAILED' ? 'Processing lease expired; retry limit reached' : null,
+      lastError: disposition.lastError,
       updatedAt: now,
     }).where(and(
       eq(jobs.id, job.id),
