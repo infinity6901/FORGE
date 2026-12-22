@@ -15,7 +15,7 @@ test('durable metadata validator normalizes and bounds metadata', () => {
   assert.equal(row.state, 'PENDING');
   assert.equal(row.attempts, 0);
   assert.equal(row.maxAttempts, 3);
-  assert.equal(row.sourceFileName, '../report.pdf');
+  assert.equal(row.sourceFileName, '.._report.pdf');
   assert.equal(row.createdAt, 1000);
   assert.equal(row.expiresAt, 5000);
   assert.equal(Object.isFrozen(row), true);
@@ -26,6 +26,7 @@ test('durable metadata validator rejects missing identity and invalid expiry', (
   assert.throws(() => validateJobMetadata({ ...valid, userId: '' }), /userId/);
   assert.throws(() => validateJobMetadata({ ...valid, chatId: 'not-a-number' }), /chat id/);
   assert.throws(() => validateJobMetadata({ ...valid, expiresAt: 1000 }), /expiry/);
+  assert.throws(() => validateJobMetadata({ ...valid, idempotencyKey: 'x'.repeat(201) }), /exceeds/);
 });
 
 test('durable metadata validator bounds untrusted fields', () => {
