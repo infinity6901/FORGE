@@ -24,7 +24,7 @@ export function validateJobMetadata(input) {
   return Object.freeze({
     id: input.id, userId: input.userId, chatId: Number(input.chatId),
     sourceFileId: input.sourceFileId,
-    sourceFileName: input.sourceFileName.replace(/[\/\\\r\n\u0000-\u001f]/g, '_').slice(0, 160) || 'upload',
+    sourceFileName: input.sourceFileName.replaceAll('/', '_').replaceAll('\\', '_').replace(/[\x00-\x1F]/g, '_').slice(0, 160) || 'upload',
     sourceMime: typeof input.sourceMime === 'string' ? input.sourceMime.slice(0, 120) : null,
     sourceSize: Number.isSafeInteger(input.sourceSize) && input.sourceSize >= 0 ? input.sourceSize : null,
     operationId: input.operationId, paramsJson: input.paramsJson || '{}',
