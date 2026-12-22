@@ -28,12 +28,12 @@ function parseCommand(value) {
 }
 
 async function sendHelp(chatId) {
-  await api.sendMessage({ chat_id: chatId, text: '🔨 FORGE | Phase 1\n\nFile inspection: send any supported file.\n\nText/data commands:\n/json {\"key\":1}  Pretty JSON\n/jsonmin {\"key\":1}  Minify JSON\n/b64encode text  Encode Base64\n/b64decode BASE64  Decode Base64 UTF-8\n/urlencode text  URL encode\n/urldecode text  URL decode\n/sha256 text  SHA-256\n/csv  Paste CSV after the command for a row/column summary\n\nText commands accept inline input. Keep input under 1 MiB. File transformation engines are still being validated.' });
+  await api.sendMessage({ chat_id: chatId, text: '🔨 FORGE | Phase 1\n\nFile inspection: send any supported file.\n\nText/data commands:\n/json {"key":1}  Pretty JSON\n/jsonmin {"key":1}  Minify JSON\n/b64encode text  Encode Base64\n/b64decode BASE64  Decode Base64 UTF-8\n/urlencode text  URL encode\n/urldecode text  URL decode\n/sha256 text  SHA-256\n/csv  Paste CSV after the command for a row/column summary\n\nText commands accept inline input. Keep input under 1 MiB. File transformation engines are still being validated.' });
 }
 
 async function handleTextCommand(chatId, command) {
   if (!command.input) {
-    await api.sendMessage({ chat_id: chatId, text: 'Add the input after the command, for example: /json {\"name\":\"FORGE\"}' });
+    await api.sendMessage({ chat_id: chatId, text: 'Add the input after the command, for example: /json {"name":"FORGE"}' });
     return;
   }
   try {
