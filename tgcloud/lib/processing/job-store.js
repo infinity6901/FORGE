@@ -100,3 +100,64 @@ export async function expireDueJobs(now = Date.now(), limit = 100) {
   }
   return expired;
 }
+
+
+// Worker-only completion path. The lease token is the authority: an older
+// worker whose lease was replaced cannot overwrite the newer worker's result.
+export async function transitionClaimedJob(jobId, leaseToken, nextState, patch = {}, now = Date.now()) {
+  if (!jobId || !leaseToken || !['COMPLETED', 'FAILED', 'REJECTED'].includes(nextState) ||
+      !Number.isSafeInteger(now)) {
+    throw new Error('Invalid claimed job transition');
+  }
+  const values = {
+    state: nextState, updatedAt: now,
+    leaseToken: null, leaseExpiresAt: null,
+  };
+  if (patch.lastError !== undefined) values.lastError = cleanError(patch.lastError);
+  const result = await db.update(jobs).set(values)
+    .where(and(
+      eq(jobs.id, jobId),
+      eq(jobs.state, 'PROCESSING'),
+      eq(jobs.leaseToken, leaseToken),
+      gt(jobs.expiresAt, now),
+    )).run();
+  return result.rowsAffected === 1;
+}
+
+// Requeue or terminate jobs whose worker lease elapsed. Each row update is
+// conditional on the observed lease token and expiry, so a renewed/reclaimed
+// lease cannot be overwritten by a stale recovery scan.
+export async function recoverExpiredLeases(now = Date.now(), limit = 100) {
+  if (!Number.isSafeInteger(now) || !Number.isSafeInteger(limit) || limit < 1) {
+    throw new Error('Invalid lease recovery bounds');
+  }
+  const due = await db.select({
+    id: jobs.id, leaseToken: jobs.leaseToken, leaseExpiresAt: jobs.leaseExpiresAt,
+    expiresAt: jobs.expiresAt, attempts: jobs.attempts, maxAttempts: jobs.maxAttempts,
+  }).from(jobs).where(and(
+    eq(jobs.state, 'PROCESSING'),
+    lt(jobs.leaseExpiresAt, now + 1),
+  )).limit(Math.min(500, limit)).all();
+
+  let recovered = 0;
+  for (const job of due) {
+    const expired = job.expiresAt <= now;
+    const exhausted = job.attempts >= job.maxAttempts;
+    const nextState = expired ? 'EXPIRED' : exhausted ? 'FAILED' : 'QUEUED';
+    const delay = Math.min(300000, 2000 * (2 ** Math.min(Math.max(0, job.attempts - 1), 20)));
+    const result = await db.update(jobs).set({
+      state: nextState,
+      nextAttemptAt: nextState === 'QUEUED' ? now + delay : null,
+      leaseToken: null, leaseExpiresAt: null,
+      lastError: nextState === 'FAILED' ? 'Processing lease expired; retry limit reached' : null,
+      updatedAt: now,
+    }).where(and(
+      eq(jobs.id, job.id),
+      eq(jobs.state, 'PROCESSING'),
+      eq(jobs.leaseToken, job.leaseToken),
+      lt(jobs.leaseExpiresAt, now + 1),
+    )).run();
+    recovered += result.rowsAffected === 1 ? 1 : 0;
+  }
+  return recovered;
+}
