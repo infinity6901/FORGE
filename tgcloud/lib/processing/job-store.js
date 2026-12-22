@@ -1,5 +1,5 @@
 import { db } from 'sdk';
-import { and, eq, lt, or } from 'sdk/db';
+import { and, eq, gt, isNull, lt, lte, or, sql } from 'sdk/db';
 import { jobs } from '../../schema.js';
 import { validateJobMetadata } from './job-metadata.js';
 export { validateJobMetadata } from './job-metadata.js';
@@ -17,7 +17,7 @@ const TRANSITIONS = Object.freeze({
 
 function cleanError(error) {
   return String(error?.message || error || 'Processing failed')
-    .replace(/[\r\n\u0000-\u001f]/g, ' ').slice(0, 180);
+    .replace(/[\\r\\n\\u0000-\\u001f]/g, ' ').slice(0, 180);
 }
 
 // INSERT OR IGNORE plus the unique (user_id, idempotency_key) index makes
@@ -41,8 +41,9 @@ export async function getJobForOwner(jobId, userId) {
     .get();
 }
 
-// One conditional UPDATE is the claim primitive. Competing workers cannot
-// both move the same QUEUED row to PROCESSING.
+// A claim is allowed only while the job is unexpired, due for retry and below
+// its attempt ceiling. The conditional UPDATE is the atomic claim primitive:
+// competing workers cannot both move the same QUEUED row to PROCESSING.
 export async function claimQueuedJob(jobId, leaseToken, now = Date.now(), leaseMs = 30000) {
   if (!jobId || !leaseToken || !Number.isSafeInteger(now) || !Number.isSafeInteger(leaseMs) || leaseMs < 1000) {
     throw new Error('Invalid job claim');
@@ -50,7 +51,15 @@ export async function claimQueuedJob(jobId, leaseToken, now = Date.now(), leaseM
   const result = await db.update(jobs).set({
     state: 'PROCESSING', leaseToken,
     leaseExpiresAt: now + leaseMs, updatedAt: now,
-  }).where(and(eq(jobs.id, jobId), eq(jobs.state, 'QUEUED'), lt(jobs.expiresAt, now + 1))).run();
+    attempts: sql`${jobs.attempts} + 1`,
+    nextAttemptAt: null,
+  }).where(and(
+    eq(jobs.id, jobId),
+    eq(jobs.state, 'QUEUED'),
+    gt(jobs.expiresAt, now),
+    lt(jobs.attempts, jobs.maxAttempts),
+    or(isNull(jobs.nextAttemptAt), lte(jobs.nextAttemptAt, now)),
+  )).run();
   return result.rowsAffected === 1;
 }
 
