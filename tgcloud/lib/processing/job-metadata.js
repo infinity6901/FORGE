@@ -4,6 +4,10 @@ export function validateJobMetadata(input) {
     if (typeof input[key] !== 'string' || !input[key].trim()) throw new Error('Invalid job field: ' + key);
   }
   if (!Number.isSafeInteger(Number(input.chatId))) throw new Error('Invalid chat id');
+  if (input.id.length > 100 || input.userId.length > 64 || input.sourceFileId.length > 2048 ||
+      input.operationId.length > 80 || input.idempotencyKey.length > 200) {
+    throw new Error('Job metadata field exceeds its limit');
+  }
   if (input.paramsJson != null && (typeof input.paramsJson !== 'string' || input.paramsJson.length > 16384)) {
     throw new Error('Invalid operation parameters');
   }
