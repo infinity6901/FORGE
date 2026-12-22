@@ -130,7 +130,7 @@ export function transformJsonlFile(bytes, operationId, filename = 'upload.jsonl'
 
   let output;
   if (operationId === 'jsonl.file.tojson') {
-    const lines = source.split(/\\r?\\n/);
+    const lines = source.split(/\r?\n/);
     if (lines.at(-1) === '') lines.pop();
     if (!lines.length || lines.some(line => line.trim() === '')) {
       throw new TypeError('JSONL must contain one JSON value per non-empty line');
@@ -145,12 +145,12 @@ export function transformJsonlFile(bytes, operationId, filename = 'upload.jsonl'
     try { values = JSON.parse(source); }
     catch { throw new TypeError('File is not valid JSON'); }
     if (!Array.isArray(values)) throw new TypeError('JSON-to-JSONL requires a JSON array');
-    output = values.map(value => JSON.stringify(value)).join('\\n');
-    if (values.length) output += '\\n';
+    output = values.map(value => JSON.stringify(value)).join('\n');
+    if (values.length) output += '\n';
   }
 
   const suffix = JSONL_FILE_OPERATIONS[operationId].suffix;
-  const baseName = sanitizeFilename(filename).replace(/\\.(?:jsonl|json|txt)$/i, '').replace(/^[_\\.]+/, '') || 'upload';
+  const baseName = sanitizeFilename(filename).replace(/\.(?:jsonl|json|txt)$/i, '').replace(/^[_\.]+/, '') || 'upload';
   const outputBytes = new TextEncoder().encode(output);
   if (outputBytes.byteLength > MAX_JSON_FILE_BYTES) throw new RangeError('Converted output exceeds the 1 MiB limit');
   return Object.freeze({
