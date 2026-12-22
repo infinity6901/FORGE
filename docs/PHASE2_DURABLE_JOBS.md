@@ -46,3 +46,17 @@ explicit retry scheduling and stale-lease recovery.
    Serverless runtime.
 4. Verify task enqueue failure and delayed retry behavior before connecting
    task execution to this repository.
+
+## Worker lifecycle primitives
+
+The worker-lifecycle increment adds bounded exponential retry timing, stale
+lease disposition, lease-token-guarded worker completion, and conditional stale
+lease recovery. A stale job is requeued only while attempts remain; otherwise
+it becomes FAILED. Recovery updates recheck the observed lease token and
+expiry to avoid overwriting a newer claim.
+
+These are repository primitives, not an enabled worker. Before scheduling
+production work, verify SDK query semantics in the actual Serverless runtime,
+run migration review, and test concurrent claims/recovery against the real
+SQLite adapter. Telegram delivery remains at-least-once/best-effort unless a
+separate idempotent delivery strategy is implemented.
