@@ -4,6 +4,14 @@ import { jobs } from '../../schema.js';
 
 const TERMINAL = new Set(['COMPLETED', 'FAILED', 'REJECTED', 'EXPIRED', 'CANCELLED']);
 const STATES = new Set(['PENDING', 'VALIDATING', 'QUEUED', 'PROCESSING', ...TERMINAL]);
+const TRANSITIONS = Object.freeze({
+  PENDING: new Set(['VALIDATING', 'REJECTED', 'EXPIRED', 'CANCELLED']),
+  VALIDATING: new Set(['QUEUED', 'REJECTED', 'FAILED', 'EXPIRED', 'CANCELLED']),
+  QUEUED: new Set(['PROCESSING', 'REJECTED', 'FAILED', 'EXPIRED', 'CANCELLED']),
+  PROCESSING: new Set(['COMPLETED', 'FAILED', 'REJECTED', 'EXPIRED', 'CANCELLED']),
+  COMPLETED: new Set(), FAILED: new Set(), REJECTED: new Set(),
+  EXPIRED: new Set(), CANCELLED: new Set(),
+});
 
 function cleanError(error) {
   return String(error?.message || error || 'Processing failed')
@@ -73,7 +81,7 @@ export async function claimQueuedJob(jobId, leaseToken, now = Date.now(), leaseM
 
 export async function transitionOwnedJob(jobId, userId, expectedState, nextState, patch = {}) {
   if (!STATES.has(expectedState) || !STATES.has(nextState)) throw new Error('Unknown job state');
-  if (TERMINAL.has(expectedState) || expectedState === nextState) throw new Error('Invalid job transition');
+  if (!TRANSITIONS[expectedState].has(nextState)) throw new Error('Invalid job transition');
   const values = { state: nextState, updatedAt: Date.now() };
   if (patch.lastError !== undefined) values.lastError = cleanError(patch.lastError);
   if (patch.nextAttemptAt !== undefined) values.nextAttemptAt = patch.nextAttemptAt;
