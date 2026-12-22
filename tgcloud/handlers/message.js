@@ -1,5 +1,5 @@
 import { api, InputFile } from 'sdk';
-import { transformJsonFile, transformTabularFile } from '../lib/file-operations.js';
+import { transformJsonFile, transformTabularFile, transformJsonlFile } from '../lib/file-operations.js';
 import { inspectBytes, formatBytes } from '../lib/inspect-file.js';
 import { executeOperation } from '../lib/operation-registry.js';
 
@@ -8,7 +8,7 @@ const COMMANDS = Object.freeze({
   json: 'json.pretty', jsonmin: 'json.minify', b64encode: 'base64.encode',
   b64decode: 'base64.decode', urlencode: 'url.encode', urldecode: 'url.decode',
   sha256: 'sha256', csv: 'csv.summary',
-  jsonprettyfile: 'json.file.pretty', jsonminfile: 'json.file.minify',\n  csvtojson: 'csv.file.tojson', jsontocsv: 'json.file.tocsv',
+  jsonprettyfile: 'json.file.pretty', jsonminfile: 'json.file.minify',\n  csvtojson: 'csv.file.tojson', jsontocsv: 'json.file.tocsv', jsonltojson: 'jsonl.file.tojson', jsontojsonl: 'json.file.tojsonl',
 });
 
 function getIncomingFile(message) {
@@ -32,7 +32,7 @@ function parseCommand(value) {
 }
 
 async function sendHelp(chatId) {
-  await api.sendMessage({ chat_id: chatId, text: '🔨 FORGE | Phase 1\n\nFile inspection: send any supported file.\n\nText/data commands:\n/json {"key":1}  Pretty JSON\n/jsonmin {"key":1}  Minify JSON\n/b64encode text  Encode Base64\n/b64decode BASE64  Decode Base64 UTF-8\n/urlencode text  URL encode\n/urldecode text  URL decode\n/sha256 text  SHA-256\n/csv  Paste CSV after the command for a row/column summary\n\nText commands accept inline input. Keep input under 1 MiB. JSON file commands: attach a .json file with caption /jsonprettyfile or /jsonminfile. JSON files are limited to 1 MiB. Attach a CSV file with /csvtojson or a JSON array of objects with /jsontocsv for conversion.' });
+  await api.sendMessage({ chat_id: chatId, text: '🔨 FORGE | Phase 1\n\nFile inspection: send any supported file.\n\nText/data commands:\n/json {"key":1}  Pretty JSON\n/jsonmin {"key":1}  Minify JSON\n/b64encode text  Encode Base64\n/b64decode BASE64  Decode Base64 UTF-8\n/urlencode text  URL encode\n/urldecode text  URL decode\n/sha256 text  SHA-256\n/csv  Paste CSV after the command for a row/column summary\n\nText commands accept inline input. Keep input under 1 MiB. JSON file commands: attach a .json file with caption /jsonprettyfile or /jsonminfile. JSON files are limited to 1 MiB. Attach a CSV file with /csvtojson or a JSON array of objects with /jsontocsv. Use /jsonltojson for JSONL-to-JSON or /jsontojsonl for JSON-array-to-JSONL conversion.' });
 }
 
 async function handleTextCommand(chatId, command) {
@@ -65,7 +65,7 @@ async function handleFile(chatId, incoming, fileOperation = null) {
       await api.sendDocument({
         chat_id: chatId,
         document: new InputFile(transformed.bytes, transformed.filename, { type: transformed.mimeType }),
-        caption: ({\n          'json.file.pretty': '✅ JSON formatted.',\n          'json.file.minify': '✅ JSON minified.',\n          'csv.file.tojson': '✅ CSV converted to JSON.',\n          'json.file.tocsv': '✅ JSON converted to CSV.',\n        })[fileOperation],
+        caption: ({\n          'json.file.pretty': '✅ JSON formatted.',\n          'json.file.minify': '✅ JSON minified.',\n          'csv.file.tojson': '✅ CSV converted to JSON.',\n          'json.file.tocsv': '✅ JSON converted to CSV.',\n          'jsonl.file.tojson': '✅ JSONL converted to JSON.',\n          'json.file.tojsonl': '✅ JSON converted to JSONL.',\n        })[fileOperation],
       });
       return;
     }
@@ -94,7 +94,7 @@ export default async function onMessage(message) {
   if (text === '/start' || text === '/help') return sendHelp(chatId);
   const command = parseCommand(text);
   const incoming = getIncomingFile(message);
-  if (command && (command.id.startsWith('json.file.') || command.id === 'csv.file.tojson')) {
+  if (command && (command.id.startsWith('json.file.') || command.id === 'csv.file.tojson' || command.id === 'json.file.tocsv' || command.id.startsWith('jsonl.file.'))) {
     if (!incoming) {
       await api.sendMessage({ chat_id: chatId, text: 'Attach a JSON file and put the command in its caption.' });
       return;
