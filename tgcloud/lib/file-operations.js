@@ -69,9 +69,7 @@ function parseCsvDocument(source) {
 function csvCell(value) {
   if (value == null) return '';
   const text = typeof value === 'object' ? JSON.stringify(value) : String(value);
-  return typeof value === 'string' || /[",\r\n]/.test(text)
-    ? '"' + text.replace(/"/g, '""') + '"'
-    : text;
+  return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
 }
 
 export function transformTabularFile(bytes, operationId, filename = 'upload') {
