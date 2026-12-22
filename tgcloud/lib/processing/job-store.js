@@ -18,7 +18,7 @@ const TRANSITIONS = Object.freeze({
 
 function cleanError(error) {
   return String(error?.message || error || 'Processing failed')
-    .replace(/[\r\n\u0000-\u001f]/g, ' ').slice(0, 180);
+    .replace(/[\\r\\n\\u0000-\\u001f]/g, ' ').slice(0, 180);
 }
 
 export async function insertJobMetadata(input) {
@@ -31,7 +31,18 @@ export async function insertJobMetadata(input) {
     ':operationId, :paramsJson, :idempotencyKey, :state, :attempts, :maxAttempts, :createdAt, :updatedAt, :expiresAt)',
     Object.fromEntries(Object.entries(row).map(([key, value]) => [':' + key, value])),
   );
-  return { inserted: result.rowsAffected === 1, id: row.id };
+
+  if (result.rowsAffected === 1) return { inserted: true, id: row.id };
+
+  // The unique (user_id, idempotency_key) constraint arbitrates concurrent
+  // submissions. Read back the winner rather than returning our unused ID.
+  const existing = await db.select({ id: jobs.id }).from(jobs).where(and(
+    eq(jobs.userId, row.userId),
+    eq(jobs.idempotencyKey, row.idempotencyKey),
+  )).get();
+
+  if (!existing?.id) throw new Error('Unable to resolve idempotent job submission');
+  return { inserted: false, id: existing.id };
 }
 
 export async function getJobForOwner(jobId, userId) {
@@ -48,7 +59,7 @@ export async function claimQueuedJob(jobId, leaseToken, now = Date.now(), leaseM
   const result = await db.update(jobs).set({
     state: 'PROCESSING', leaseToken,
     leaseExpiresAt: now + leaseMs, updatedAt: now,
-    attempts: sql\`\${jobs.attempts} + 1\`,
+    attempts: sql`${jobs.attempts} + 1`,
     nextAttemptAt: null,
   }).where(and(
     eq(jobs.id, jobId),
@@ -121,8 +132,8 @@ export async function transitionClaimedJob(jobId, leaseToken, nextState, patch =
   return result.rowsAffected === 1;
 }
 
-// Requeue or terminate jobs whose worker lease elapsed. Every update rechecks
-// the observed lease token and expiry to avoid overwriting a newer claim.
+// Requeue valid stale leases. Malformed PROCESSING records fail closed because
+// no worker can safely prove ownership without a valid lease token and expiry.
 export async function recoverExpiredLeases(now = Date.now(), limit = 100) {
   if (!Number.isSafeInteger(now) || !Number.isSafeInteger(limit) || limit < 1) {
     throw new Error('Invalid lease recovery bounds');
@@ -133,14 +144,19 @@ export async function recoverExpiredLeases(now = Date.now(), limit = 100) {
     state: jobs.state,
   }).from(jobs).where(and(
     eq(jobs.state, 'PROCESSING'),
-    lt(jobs.leaseExpiresAt, now + 1),
+    or(isNull(jobs.leaseExpiresAt), lt(jobs.leaseExpiresAt, now + 1)),
   )).limit(Math.min(500, limit)).all();
 
   let recovered = 0;
   for (const job of due) {
-    if (!job.leaseToken) continue;
-    const disposition = staleLeaseDisposition(job, now);
+    const disposition = staleLeaseDisposition(job, now, { allowMalformedLease: true });
     if (!disposition) continue;
+    const tokenCondition = job.leaseToken === null
+      ? isNull(jobs.leaseToken)
+      : eq(jobs.leaseToken, job.leaseToken);
+    const expiryCondition = job.leaseExpiresAt === null
+      ? isNull(jobs.leaseExpiresAt)
+      : lt(jobs.leaseExpiresAt, now + 1);
     const result = await db.update(jobs).set({
       state: disposition.state,
       nextAttemptAt: disposition.nextAttemptAt,
@@ -150,8 +166,8 @@ export async function recoverExpiredLeases(now = Date.now(), limit = 100) {
     }).where(and(
       eq(jobs.id, job.id),
       eq(jobs.state, 'PROCESSING'),
-      eq(jobs.leaseToken, job.leaseToken),
-      lt(jobs.leaseExpiresAt, now + 1),
+      tokenCondition,
+      expiryCondition,
     )).run();
     recovered += result.rowsAffected === 1 ? 1 : 0;
   }
