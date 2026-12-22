@@ -8,7 +8,8 @@ const COMMANDS = Object.freeze({
   json: 'json.pretty', jsonmin: 'json.minify', b64encode: 'base64.encode',
   b64decode: 'base64.decode', urlencode: 'url.encode', urldecode: 'url.decode',
   sha256: 'sha256', csv: 'csv.summary',
-  jsonprettyfile: 'json.file.pretty', jsonminfile: 'json.file.minify',\n  csvtojson: 'csv.file.tojson', jsontocsv: 'json.file.tocsv', jsonltojson: 'jsonl.file.tojson', jsontojsonl: 'json.file.tojsonl',
+  jsonprettyfile: 'json.file.pretty', jsonminfile: 'json.file.minify',
+  csvtojson: 'csv.file.tojson', jsontocsv: 'json.file.tocsv', jsonltojson: 'jsonl.file.tojson', jsontojsonl: 'json.file.tojsonl',
 });
 
 function getIncomingFile(message) {
@@ -32,7 +33,21 @@ function parseCommand(value) {
 }
 
 async function sendHelp(chatId) {
-  await api.sendMessage({ chat_id: chatId, text: '🔨 FORGE | Phase 1\n\nFile inspection: send any supported file.\n\nText/data commands:\n/json {"key":1}  Pretty JSON\n/jsonmin {"key":1}  Minify JSON\n/b64encode text  Encode Base64\n/b64decode BASE64  Decode Base64 UTF-8\n/urlencode text  URL encode\n/urldecode text  URL decode\n/sha256 text  SHA-256\n/csv  Paste CSV after the command for a row/column summary\n\nText commands accept inline input. Keep input under 1 MiB. JSON file commands: attach a .json file with caption /jsonprettyfile or /jsonminfile. JSON files are limited to 1 MiB. Attach a CSV file with /csvtojson or a JSON array of objects with /jsontocsv. Use /jsonltojson for JSONL-to-JSON or /jsontojsonl for JSON-array-to-JSONL conversion.' });
+  await api.sendMessage({ chat_id: chatId, text: '🔨 FORGE | Phase 1
+
+File inspection: send any supported file.
+
+Text/data commands:
+/json {"key":1}  Pretty JSON
+/jsonmin {"key":1}  Minify JSON
+/b64encode text  Encode Base64
+/b64decode BASE64  Decode Base64 UTF-8
+/urlencode text  URL encode
+/urldecode text  URL decode
+/sha256 text  SHA-256
+/csv  Paste CSV after the command for a row/column summary
+
+Text commands accept inline input. Keep input under 1 MiB. JSON file commands: attach a .json file with caption /jsonprettyfile or /jsonminfile. JSON files are limited to 1 MiB. Attach a CSV file with /csvtojson or a JSON array of objects with /jsontocsv. Use /jsonltojson for JSONL-to-JSON or /jsontojsonl for JSON-array-to-JSONL conversion.' });
 }
 
 async function handleTextCommand(chatId, command) {
@@ -42,7 +57,8 @@ async function handleTextCommand(chatId, command) {
   }
   try {
     const result = await executeOperation(command.id, command.input);
-    const output = result.text.length > 3800 ? result.text.slice(0, 3800) + '\n…output truncated' : result.text;
+    const output = result.text.length > 3800 ? result.text.slice(0, 3800) + '
+…output truncated' : result.text;
     await api.sendMessage({ chat_id: chatId, text: output });
   } catch (error) {
     await api.sendMessage({ chat_id: chatId, text: 'Could not run that operation: ' + String(error?.message || error).slice(0, 300) });
@@ -61,11 +77,18 @@ async function handleFile(chatId, incoming, fileOperation = null) {
       throw new Error('Downloaded file is not a supported byte payload or exceeds the safety ceiling');
     }
     if (fileOperation) {
-      const transformed = transformJsonFile(bytes, fileOperation, incoming.file_name || 'upload.json');
+      const transformed = fileOperation.startsWith('jsonl.file.')\n        ? transformJsonlFile(bytes, fileOperation, incoming.file_name || 'upload.jsonl')\n        : fileOperation.startsWith('json.file.')\n          ? transformJsonFile(bytes, fileOperation, incoming.file_name || 'upload.json')\n          : transformTabularFile(bytes, fileOperation, incoming.file_name || 'upload');
       await api.sendDocument({
         chat_id: chatId,
         document: new InputFile(transformed.bytes, transformed.filename, { type: transformed.mimeType }),
-        caption: ({\n          'json.file.pretty': '✅ JSON formatted.',\n          'json.file.minify': '✅ JSON minified.',\n          'csv.file.tojson': '✅ CSV converted to JSON.',\n          'json.file.tocsv': '✅ JSON converted to CSV.',\n          'jsonl.file.tojson': '✅ JSONL converted to JSON.',\n          'json.file.tojsonl': '✅ JSON converted to JSONL.',\n        })[fileOperation],
+        caption: ({
+          'json.file.pretty': '✅ JSON formatted.',
+          'json.file.minify': '✅ JSON minified.',
+          'csv.file.tojson': '✅ CSV converted to JSON.',
+          'json.file.tocsv': '✅ JSON converted to CSV.',
+          'jsonl.file.tojson': '✅ JSONL converted to JSON.',
+          'json.file.tojsonl': '✅ JSON converted to JSONL.',
+        })[fileOperation],
       });
       return;
     }
@@ -79,7 +102,8 @@ async function handleFile(chatId, incoming, fileOperation = null) {
       'Size: ' + formatBytes(report.size) + ' (' + report.size.toLocaleString('en-US') + ' bytes)',
       '', 'SHA-256:', report.sha256, '',
       'Phase 1: text/data commands are available. File transformation engines are still being validated.',
-    ].join('\n');
+    ].join('
+');
     await api.sendMessage({ chat_id: chatId, text: output });
   } catch (error) {
     console.error('FORGE inspection failed', { message: String(error?.message || error) });
