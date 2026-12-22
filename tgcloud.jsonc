@@ -4,7 +4,8 @@
     "forge-job-recovery": {
       "task": "forgeRecoverJobs",
       "cron": "*/5 * * * *",
-      "input": { "limit": 100 }
+      "input": { "limit": 100 },
+      "enabled": false
     }
   }
 }
