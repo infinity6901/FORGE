@@ -21,10 +21,12 @@ function getIncomingFile(message) {
 }
 
 function parseCommand(value) {
-  const match = value.match(/^\/([a-z]+)(?:@(\w+))?(?:\s+([\s\S]*))?$/i);
-  if (!match) return null;
-  const id = COMMANDS[match[1].toLowerCase()];
-  return id ? { id, input: match[3] || '' } : null;
+  const separator = value.search(/\s/);
+  const token = separator < 0 ? value : value.slice(0, separator);
+  if (!/^\/[a-z]+(?:@\w+)?$/i.test(token)) return null;
+  const commandName = token.slice(1).split('@')[0].toLowerCase();
+  const id = COMMANDS[commandName];
+  return id ? { id, input: separator < 0 ? '' : value.slice(separator).trimStart() } : null;
 }
 
 async function sendHelp(chatId) {
