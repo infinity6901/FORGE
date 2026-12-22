@@ -105,7 +105,7 @@ export function transformTabularFile(bytes, operationId, filename = 'upload') {
     output = [headers.map(csvCell).join(','), ...records.map(record => headers.map(header => csvCell(record[header])).join(','))].join('\r\n');
   }
   const suffix = TABULAR_FILE_OPERATIONS[operationId].suffix;
-  const baseName = sanitizeFilename(filename).replace(/\.(?:csv|json|txt)$/i, '').replace(/^\.+/, '') || 'upload';
+  const baseName = sanitizeFilename(filename).replace(/\.(?:csv|json|txt)$/i, '').replace(/^[_\.]+/, '') || 'upload';
   const outputBytes = new TextEncoder().encode(output);
   if (outputBytes.byteLength > MAX_JSON_FILE_BYTES) throw new RangeError('Converted output exceeds the 1 MiB limit');
   return Object.freeze({
