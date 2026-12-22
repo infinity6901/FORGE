@@ -6,7 +6,23 @@ export function retryDelayMs(attempts) {
   return policyRetryDelayMs(attempts);
 }
 
-export function staleLeaseDisposition(job, now = Date.now()) {
+export function staleLeaseDisposition(job, now = Date.now(), options = {}) {
+  if (!job || job.state !== 'PROCESSING') return null;
+
+  const malformedLease = !Number.isSafeInteger(job.leaseExpiresAt) ||
+    typeof job.leaseToken !== 'string' ||
+    job.leaseToken.length < 16 ||
+    job.leaseToken.length > 200;
+
+  if (malformedLease) {
+    if (!options.allowMalformedLease) return null;
+    return Object.freeze({
+      state: 'FAILED',
+      nextAttemptAt: null,
+      lastError: 'Processing lease metadata was invalid',
+    });
+  }
+
   const decision = leaseRecoveryDecision(job, now);
   if (!decision.recover) return null;
   if (decision.state === 'FAILED') {
