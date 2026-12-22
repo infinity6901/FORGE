@@ -32,7 +32,7 @@ function parseCsv(input) {
   let row = [];
   let index = 0;
   while (index < input.length) {
-    const parsed = input[index] === '"' && row.length >= 0
+    const parsed = input[index] === '"'
       ? readQuotedField(input, index)
       : readPlainField(input, index);
     row.push(parsed.field);
