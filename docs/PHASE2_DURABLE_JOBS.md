@@ -46,3 +46,21 @@ explicit retry scheduling and stale-lease recovery.
    Serverless runtime.
 4. Verify task enqueue failure and delayed retry behavior before connecting
    task execution to this repository.
+
+
+## Lease lifecycle increment
+
+- Worker completion transitions must match the current lease token. A worker
+  holding an obsolete token cannot finalize a job after recovery/reclaim.
+- Expired processing leases are conditionally recovered using the observed
+  lease token and expiry timestamp.
+- A non-expired job below its attempt ceiling is returned to QUEUED with
+  bounded exponential backoff (2 seconds up to 5 minutes).
+- An expired job becomes EXPIRED; a job at its attempt ceiling becomes FAILED.
+- Recovery is a bounded scan and per-row conditional update, not a transaction.
+  Duplicate scans are safe because only the still-current lease can be changed.
+
+This increment still does not register a task worker or enqueue user jobs.
+Before enabling workers, verify these conditional update semantics against the
+actual Telegram Serverless SQLite adapter and test simultaneous claim/recovery
+in the hosted runtime.
