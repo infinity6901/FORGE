@@ -13,3 +13,5 @@ The operation runs synchronously in the current Telegram Serverless invocation. 
 The converter also validates the encoded output against the same 1 MiB ceiling, rejects non-delimiter characters after a quoted CSV field, and removes leading dots from sanitized output basenames.
 
 CSV output quotes string cells consistently for predictable round-tripping.
+
+The output basename is normalized after path-separator removal to avoid leading punctuation.
