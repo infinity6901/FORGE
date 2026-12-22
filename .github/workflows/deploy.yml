@@ -57,6 +57,11 @@ jobs:
             exit 1
           fi
 
+      - name: Sync current Telegram Serverless revision
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}
+        run: npx tgcloud fetch
+
       - name: Deploy modules
         env:
           TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}
